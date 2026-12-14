@@ -226,10 +226,15 @@ def encode_sof0(raw: bytes, max_w: int, max_h: int,
     # steps (not a big jump) so a photo that only slightly overflows lands
     # just under native (e.g. 1184x736, a barely-visible 1.08x upscale)
     # rather than being over-shrunk to a soft 912x560.
+    # The shrunk image is scaled back up to the full canvas HERE, so the
+    # panel always receives exactly cw x ch. If the size changed, the panel's
+    # online_image would reallocate its buffer (often at the same address),
+    # ESPHome would keep the stale LVGL header width, and the photo would
+    # render as diagonal stripes (seen on panel 2, 2026-12-14).
     while len(data) > budget_bytes and w > 128 and h > 128:
         w = max(16, (max(128, int(w * 0.92)) // 16) * 16)
         h = max(16, (max(128, int(h * 0.92)) // 16) * 16)
-        canvas = _compose(w, h)
+        canvas = _compose(w, h).resize((cw, ch), Image.Resampling.LANCZOS)
         data, q = _fit_quality(canvas)
 
     if len(data) > budget_bytes:
