@@ -284,7 +284,10 @@ def _resolve_person_ids() -> list[tuple[str, str]]:
         return []
 
 
-async def fetch_random_photo(target_w: int = PHOTO_MAX_W, target_h: int = PHOTO_MAX_H) -> bytes | None:
+async def fetch_random_photo(target_w: int = PHOTO_MAX_W, target_h: int = PHOTO_MAX_H,
+                             info: dict | None = None) -> bytes | None:
+    # `info`, when given, receives the chosen asset's Immich id (sent back as a header
+    # so the epaperDisplay frame can caption the photo).
     # Fit the WHOLE photo inside the canvas (letterbox, fill=False) — never
     # crop. A landscape photo on the landscape panel fills top-to-bottom
     # with thin black side bars; nothing is cut off, which reads as more
@@ -379,6 +382,8 @@ async def fetch_random_photo(target_w: int = PHOTO_MAX_W, target_h: int = PHOTO_
             scope = f"person:{person_name}" if person_name else ("favorites" if FAVORITES_ONLY else "all")
             log.info("photo %s (%s, %s) SOF 0xFF%02X: %d→%d bytes (<=%dx%d)",
                      item["id"], scope, orient, sof, len(raw), len(jpeg), target_w, target_h)
+            if info is not None:
+                info["id"] = item["id"]
             return jpeg
 
         except Exception as e:
@@ -1245,11 +1250,12 @@ async def random_photo(
     w: int = Query(PHOTO_MAX_W, ge=16, le=ABS_MAX_W),
     h: int = Query(PHOTO_MAX_H, ge=16, le=ABS_MAX_H),
 ):
-    jpeg = await fetch_random_photo(w, h)
+    info: dict = {}
+    jpeg = await fetch_random_photo(w, h, info)
     if not jpeg:
         raise HTTPException(503, "Immich unavailable")
     return Response(content=jpeg, media_type="image/jpeg",
-                    headers={"Cache-Control": "no-store"})
+                    headers={"Cache-Control": "no-store", "X-Immich-Asset-Id": info.get("id", "")})
 
 
 @app.get("/camera/{entity:path}")
